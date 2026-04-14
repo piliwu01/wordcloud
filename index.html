@@ -270,6 +270,7 @@
         showToast('新增失敗，請再試一次', '#ef4444');
       } else {
         showToast(`「${word}」已加入！`);
+        await loadWords();
       }
       btn.disabled = false;
     }
