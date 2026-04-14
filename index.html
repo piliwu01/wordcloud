@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>互動文字雲</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/wordcloud2.js/1.2.2/wordcloud2.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #0f172a;
+      color: #e2e8f0;
+      font-family: 'Microsoft JhengHei', '微軟正黑體', sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 24px 16px 40px;
+    }
+
+    h1 {
+      font-size: 2rem;
+      font-weight: 800;
+      background: linear-gradient(135deg, #38bdf8, #818cf8, #f472b6);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      margin-bottom: 6px;
+      letter-spacing: 2px;
+    }
+
+    .subtitle {
+      font-size: 0.85rem;
+      color: #64748b;
+      margin-bottom: 24px;
+    }
+
+    /* 輸入區 */
+    .input-card {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 16px;
+      padding: 20px 24px;
+      width: 100%;
+      max-width: 600px;
+      display: flex;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    #wordInput {
+      flex: 1;
+      background: #0f172a;
+      border: 1px solid #475569;
+      border-radius: 10px;
+      padding: 12px 16px;
+      font-size: 1rem;
+      color: #f1f5f9;
+      font-family: inherit;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    #wordInput:focus { border-color: #38bdf8; }
+    #wordInput::placeholder { color: #475569; }
+
+    #addBtn {
+      background: linear-gradient(135deg, #38bdf8, #818cf8);
+      color: white;
+      border: none;
+      border-radius: 10px;
+      padding: 12px 24px;
+      font-size: 1rem;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      transition: opacity 0.2s, transform 0.1s;
+      white-space: nowrap;
+    }
+
+    #addBtn:hover { opacity: 0.85; }
+    #addBtn:active { transform: scale(0.97); }
+    #addBtn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    /* 控制列 */
+    .controls {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 20px;
+      align-items: center;
+    }
+
+    #toggleBtn {
+      background: #1e293b;
+      color: #94a3b8;
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 8px 20px;
+      font-size: 0.9rem;
+      font-family: inherit;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    #toggleBtn:hover {
+      background: #334155;
+      color: #f1f5f9;
+    }
+
+    .word-count {
+      font-size: 0.85rem;
+      color: #475569;
+    }
+
+    /* 文字雲 */
+    #cloudContainer {
+      width: 100%;
+      max-width: 900px;
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 20px;
+      overflow: hidden;
+      margin-bottom: 24px;
+      transition: all 0.3s;
+    }
+
+    #wordcloud {
+      display: block;
+      width: 100%;
+    }
+
+    /* 空白提示 */
+    #emptyHint {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 300px;
+      color: #334155;
+      font-size: 1rem;
+      gap: 8px;
+    }
+
+    #emptyHint .icon { font-size: 3rem; }
+
+    /* toast */
+    #toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%) translateY(80px);
+      background: #22c55e;
+      color: white;
+      padding: 10px 24px;
+      border-radius: 99px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      transition: transform 0.3s ease;
+      z-index: 99;
+      pointer-events: none;
+    }
+
+    #toast.show { transform: translateX(-50%) translateY(0); }
+
+    /* QR Code 區 */
+    .qr-card {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 16px;
+      padding: 20px 24px;
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      width: 100%;
+      max-width: 600px;
+    }
+
+    #qrcode img, #qrcode canvas {
+      border-radius: 8px;
+    }
+
+    .qr-info h3 {
+      font-size: 0.9rem;
+      color: #94a3b8;
+      margin-bottom: 6px;
+    }
+
+    #urlDisplay {
+      font-size: 0.75rem;
+      color: #475569;
+      word-break: break-all;
+      max-width: 340px;
+    }
+
+    .qr-tip {
+      font-size: 0.8rem;
+      color: #38bdf8;
+      margin-top: 8px;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>互動文字雲</h1>
+  <p class="subtitle">輸入詞彙，一起打造共同的文字風景</p>
+
+  <div class="input-card">
+    <input type="text" id="wordInput" placeholder="輸入詞彙，按 Enter 送出..." maxlength="20" />
+    <button id="addBtn">送出</button>
+  </div>
+
+  <div class="controls">
+    <button id="toggleBtn">隱藏文字雲</button>
+    <span class="word-count" id="wordCount">0 個詞彙</span>
+  </div>
+
+  <div id="cloudContainer">
+    <div id="emptyHint">
+      <span class="icon">☁️</span>
+      <span>還沒有詞彙，輸入第一個吧！</span>
+    </div>
+    <canvas id="wordcloud" style="display:none;"></canvas>
+  </div>
+
+  <div class="qr-card">
+    <div id="qrcode"></div>
+    <div class="qr-info">
+      <h3>掃描 QR Code 加入文字雲</h3>
+      <div id="urlDisplay">載入中...</div>
+      <div class="qr-tip">📱 用手機掃描即可輸入詞彙</div>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+
+  <script>
+    const SUPABASE_URL = 'https://zgzyhrturiyvaxzrerqq.supabase.co';
+    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InpnenlocnR1cml5dmF4enJlcnFxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzYxNTEzOTcsImV4cCI6MjA5MTcyNzM5N30.5V7QXx8zbgbyo6bdceV1liDmZXV4y830BqZRB2YyXpI';
+
+    const { createClient } = supabase;
+    const db = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    let wordsMap = {}; // { word: count }
+    let cloudVisible = true;
+    let renderTimer = null;
+
+    // ── 載入詞彙 ──
+    async function loadWords() {
+      const { data, error } = await db.from('words').select('word, count').order('count', { ascending: false });
+      if (error) { console.error(error); return; }
+      wordsMap = {};
+      (data || []).forEach(r => { wordsMap[r.word] = r.count; });
+      updateUI();
+    }
+
+    // ── 新增詞彙 ──
+    async function addWord(raw) {
+      const word = raw.trim();
+      if (!word) return;
+
+      const btn = document.getElementById('addBtn');
+      btn.disabled = true;
+
+      const { error } = await db.rpc('increment_word', { p_word: word });
+      if (error) {
+        console.error(error);
+        showToast('新增失敗，請再試一次', '#ef4444');
+      } else {
+        showToast(`「${word}」已加入！`);
+      }
+      btn.disabled = false;
+    }
+
+    // ── 更新畫面 ──
+    function updateUI() {
+      const total = Object.keys(wordsMap).length;
+      document.getElementById('wordCount').textContent = `${total} 個詞彙`;
+
+      const canvas = document.getElementById('wordcloud');
+      const hint = document.getElementById('emptyHint');
+
+      if (total === 0) {
+        canvas.style.display = 'none';
+        hint.style.display = 'flex';
+        return;
+      }
+
+      hint.style.display = 'none';
+      if (cloudVisible) {
+        canvas.style.display = 'block';
+        scheduleRender();
+      }
+    }
+
+    // ── 渲染文字雲 ──
+    function scheduleRender() {
+      clearTimeout(renderTimer);
+      renderTimer = setTimeout(renderCloud, 200);
+    }
+
+    function renderCloud() {
+      const container = document.getElementById('cloudContainer');
+      const canvas = document.getElementById('wordcloud');
+      const w = container.clientWidth;
+      const h = Math.max(320, Math.min(520, w * 0.6));
+      canvas.width = w;
+      canvas.height = h;
+
+      const list = Object.entries(wordsMap)
+        .map(([word, count]) => [word, count]);
+
+      const maxCount = Math.max(...list.map(x => x[1]));
+      const weightFactor = maxCount > 0 ? (h * 0.18) / maxCount : 20;
+
+      const colors = ['#38bdf8','#818cf8','#f472b6','#34d399','#fbbf24','#fb923c','#a78bfa','#2dd4bf'];
+
+      WordCloud(canvas, {
+        list,
+        gridSize: Math.round(w / 60),
+        weightFactor: weightFactor,
+        fontFamily: 'Microsoft JhengHei, 微軟正黑體, sans-serif',
+        color: () => colors[Math.floor(Math.random() * colors.length)],
+        rotateRatio: 0.3,
+        rotationSteps: 2,
+        backgroundColor: '#1e293b',
+        minSize: 14,
+        shrinkToFit: true,
+        drawOutOfBound: false,
+      });
+    }
+
+    // ── 切換顯示 ──
+    document.getElementById('toggleBtn').addEventListener('click', () => {
+      cloudVisible = !cloudVisible;
+      const canvas = document.getElementById('wordcloud');
+      const btn = document.getElementById('toggleBtn');
+      if (cloudVisible) {
+        canvas.style.display = 'block';
+        btn.textContent = '隱藏文字雲';
+        scheduleRender();
+      } else {
+        canvas.style.display = 'none';
+        btn.textContent = '顯示文字雲';
+      }
+    });
+
+    // ── 輸入事件 ──
+    document.getElementById('addBtn').addEventListener('click', () => {
+      const input = document.getElementById('wordInput');
+      addWord(input.value);
+      input.value = '';
+    });
+
+    document.getElementById('wordInput').addEventListener('keydown', e => {
+      if (e.key === 'Enter') {
+        const input = document.getElementById('wordInput');
+        addWord(input.value);
+        input.value = '';
+      }
+    });
+
+    // ── Toast ──
+    function showToast(msg, color = '#22c55e') {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.style.background = color;
+      t.classList.add('show');
+      setTimeout(() => t.classList.remove('show'), 2000);
+    }
+
+    // ── QR Code ──
+    function initQR() {
+      const url = window.location.href;
+      document.getElementById('urlDisplay').textContent = url;
+      new QRCode(document.getElementById('qrcode'), {
+        text: url,
+        width: 100,
+        height: 100,
+        colorDark: '#1e293b',
+        colorLight: '#f8fafc',
+        correctLevel: QRCode.CorrectLevel.M,
+      });
+    }
+
+    // ── 即時訂閱 ──
+    db.channel('words-realtime')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'words' }, () => {
+        loadWords();
+      })
+      .subscribe();
+
+    // ── 視窗大小改變重繪 ──
+    window.addEventListener('resize', () => {
+      if (cloudVisible && Object.keys(wordsMap).length > 0) scheduleRender();
+    });
+
+    // ── 初始化 ──
+    initQR();
+    loadWords();
+  </script>
+</body>
+</html>
